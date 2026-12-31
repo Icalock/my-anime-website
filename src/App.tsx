@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type
 
 const IPA_DOWNLOAD_URL = '/WazaAnime.ipa'
 const APK_DOWNLOAD_URL = '/WazaAnime.apk'
+const ANDROID_DOWNLOAD_MAINTENANCE = true
 const PREFERRED_ADDON_NAME = 'Anime Kitsu'
 const BLOCKED_STREAM_HOSTS = ['yourupload', 'your upload', 'uqload']
 
@@ -1441,14 +1442,27 @@ export default function App() {
                   <span className="text-accent"><Icon name="apple" size={18} /></span>
                   Descargar en iOS
                 </a>
-                <a
-                  href={APK_DOWNLOAD_URL}
-                  download="WazaAnime.apk"
-                  className="flex min-h-11 items-center gap-2 rounded-xl border border-white/15 bg-canvas px-4 text-sm font-bold text-ink transition-colors hover:border-accent hover:text-accent"
-                >
-                  <span className="text-accent"><Icon name="android" size={18} /></span>
-                  Descargar en Android
-                </a>
+                {ANDROID_DOWNLOAD_MAINTENANCE ? (
+                  <button
+                    type="button"
+                    disabled
+                    aria-disabled="true"
+                    title="Descarga de Android temporalmente en mantenimiento"
+                    className="flex min-h-11 cursor-not-allowed items-center gap-2 rounded-xl border border-white/10 bg-zinc-800/80 px-4 text-sm font-bold text-zinc-400 opacity-75 select-none"
+                  >
+                    <span className="text-zinc-500"><Icon name="android" size={18} /></span>
+                    Android · En mantenimiento
+                  </button>
+                ) : (
+                  <a
+                    href={APK_DOWNLOAD_URL}
+                    download="WazaAnime.apk"
+                    className="flex min-h-11 items-center gap-2 rounded-xl border border-white/15 bg-canvas px-4 text-sm font-bold text-ink transition-colors hover:border-accent hover:text-accent"
+                  >
+                    <span className="text-accent"><Icon name="android" size={18} /></span>
+                    Descargar en Android
+                  </a>
+                )}
                 <a
                   href="https://instagram.com/dj.waza"
                   target="_blank"
