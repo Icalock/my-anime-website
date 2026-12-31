@@ -400,6 +400,12 @@ function isBlockedStream(text: string) {
   return BLOCKED_STREAM_HOSTS.some((host) => norm.includes(host))
 }
 
+function isMp4UploadOption(item: PlayableStreamOption): boolean {
+  const t = normalize(item.rawLabel)
+  const url = normalize(item.source.url)
+  return t.includes('mp4upload') || t.includes('mp4 upload') || url.includes('mp4upload')
+}
+
 function isMp4StreamOption(item: PlayableStreamOption): boolean {
   const t = normalize(item.rawLabel)
   const url = normalize(item.source.url)
@@ -408,8 +414,7 @@ function isMp4StreamOption(item: PlayableStreamOption): boolean {
 
   const hasMp4Keyword =
     t.includes('mp4') ||
-    t.includes('mp4upload') ||
-    t.includes('mp4 upload') ||
+    isMp4UploadOption(item) ||
     /\.mp4(?:$|[?#&/])/.test(url) ||
     /[?&](?:format|ext|type)=mp4(?:&|$)/.test(url)
 
@@ -435,6 +440,7 @@ function isLatinoStreamOption(item: PlayableStreamOption): boolean {
 
 function scoreStreamCandidate(item: PlayableStreamOption): number {
   let score = 0
+  if (isMp4UploadOption(item)) score += 160
   if (isMp4StreamOption(item)) score += 100
   if (item.source.kind === 'video') score += 40
   else if (item.source.kind === 'hls') score += 20
@@ -447,22 +453,21 @@ function buildPrioritizedStreams(items: PlayableStreamOption[]): PlayableStreamO
   const safe = items.filter((item) => !isBlockedStream(item.rawLabel) && !isBlockedStream(item.source.url))
   if (!safe.length) return []
 
-  const latinoCandidates = safe
-    .filter(isLatinoStreamOption)
-    .sort((a, b) => scoreStreamCandidate(b) - scoreStreamCandidate(a))
-
-  const jpCandidates = safe
-    .filter((item) => !isLatinoStreamOption(item))
-    .sort((a, b) => scoreStreamCandidate(b) - scoreStreamCandidate(a))
+  const ranked = [...safe].sort((a, b) => scoreStreamCandidate(b) - scoreStreamCandidate(a))
+  const latinoCandidates = ranked.filter(isLatinoStreamOption)
+  const jpCandidates = ranked.filter((item) => !isLatinoStreamOption(item))
 
   const result: PlayableStreamOption[] = []
+  const usedUrls = new Set<string>()
 
-  const bestJp = jpCandidates[0] ?? safe.find((item) => item.source.kind !== 'embed') ?? safe[0]
+  const bestUpload = ranked.find((item) => isMp4UploadOption(item) && !isLatinoStreamOption(item))
+  const bestJp = bestUpload ?? jpCandidates[0] ?? ranked.find((item) => item.source.kind !== 'embed') ?? ranked[0]
   if (bestJp) {
+    usedUrls.add(bestJp.source.url)
     result.push({
       ...bestJp,
-      id: 'mp4-jp',
-      label: 'MP4 Japonés',
+      id: isMp4UploadOption(bestJp) ? 'mp4-upload' : 'mp4-jp',
+      label: isMp4UploadOption(bestJp) ? 'MP4Upload · Japonés' : 'MP4 Japonés',
       source: {
         ...bestJp.source,
         kind: isMp4StreamOption(bestJp) ? 'video' : bestJp.source.kind,
@@ -470,18 +475,29 @@ function buildPrioritizedStreams(items: PlayableStreamOption[]): PlayableStreamO
     })
   }
 
-  const bestLatino = latinoCandidates.find((item) => item.source.url !== bestJp?.source.url)
+  const bestLatino = latinoCandidates.find((item) => !usedUrls.has(item.source.url))
   if (bestLatino) {
+    usedUrls.add(bestLatino.source.url)
     result.push({
       ...bestLatino,
       id: 'mp4-latino',
-      label: 'MP4 Latino',
+      label: isMp4UploadOption(bestLatino) ? 'MP4Upload · Latino' : 'MP4 Latino',
       source: {
         ...bestLatino.source,
         kind: isMp4StreamOption(bestLatino) ? 'video' : bestLatino.source.kind,
       },
     })
   }
+
+  const extras = ranked.filter((item) => !usedUrls.has(item.source.url))
+  extras.forEach((item, idx) => {
+    usedUrls.add(item.source.url)
+    result.push({
+      ...item,
+      id: `alt-${idx + 3}`,
+      label: isMp4UploadOption(item) ? `MP4Upload · ${item.label}` : (item.label || `Servidor ${idx + 3}`),
+    })
+  })
 
   return result
 }
