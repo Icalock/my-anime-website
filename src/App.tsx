@@ -634,6 +634,7 @@ function WazaPlayer({
 
   const containerRef = useRef<HTMLDivElement>(null)
   const video = useRef<HTMLVideoElement>(null)
+  const activeEpBtnRef = useRef<HTMLButtonElement>(null)
   const engine = useRef<import('hls.js').default | null>(null)
   const hideHudTimer = useRef<number | null>(null)
   const lastSavedAtRef = useRef(0)
@@ -652,6 +653,10 @@ function WazaPlayer({
   const current = { title: stremio.title, image: activeStremioEp?.thumbnail || stremio.image }
   const displayEpTitle = translatedEpTitle || current.title
   const count = stremio.episodes.length
+
+  useEffect(() => {
+    activeEpBtnRef.current?.scrollIntoView({ inline: 'center', behavior: 'smooth', block: 'nearest' })
+  }, [chapter, count])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -1152,6 +1157,55 @@ function WazaPlayer({
         </div>
         <button type="button" disabled={chapter >= count - 1} onClick={() => move(chapter + 1)} className="flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg border border-line bg-canvas px-3 text-sm font-bold whitespace-nowrap disabled:text-muted">Siguiente<Icon name="right" size={17} /></button>
       </nav>
+
+      {count > 1 && (
+        <div className="border-t border-line bg-canvas/80 px-3 py-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <label htmlFor="episode-jump" className="text-xs font-extrabold tracking-wider text-muted uppercase">
+              Capítulos ({count})
+            </label>
+            <select
+              id="episode-jump"
+              value={chapter}
+              onChange={(e) => move(Number(e.target.value))}
+              className="min-h-9 max-w-full rounded-lg border border-line bg-panel px-2.5 text-xs font-bold text-ink focus:border-accent"
+            >
+              {stremio.episodes.map((ep, idx) => {
+                const epTitle = ep.title || ep.name || ''
+                return (
+                  <option key={ep.id} value={idx}>
+                    {episodeDisplayLabel(ep, idx)}{epTitle ? ` — ${epTitle}` : ''}
+                  </option>
+                )
+              })}
+            </select>
+          </div>
+          <div className="mt-2.5 flex gap-1.5 overflow-x-auto pb-1">
+            {stremio.episodes.map((ep, idx) => {
+              const active = idx === chapter
+              const epNum = ep.episode ?? ep.number ?? idx + 1
+              const prefix = ep.season && ep.season > 1 ? `T${ep.season}·` : ep.season === 0 ? 'E' : ''
+              return (
+                <button
+                  key={ep.id}
+                  ref={active ? activeEpBtnRef : undefined}
+                  type="button"
+                  onClick={() => move(idx)}
+                  aria-current={active ? 'page' : undefined}
+                  title={episodeDisplayLabel(ep, idx)}
+                  className={`min-h-9 shrink-0 rounded-lg border px-3 text-xs font-bold transition-colors ${
+                    active
+                      ? 'border-accent bg-accent text-[#190b04]'
+                      : 'border-line bg-panel text-ink hover:border-accent/70 hover:text-accent'
+                  }`}
+                >
+                  {prefix}{epNum}
+                </button>
+              )
+            })}
+          </div>
+        </div>
+      )}
     </div>
 
     <div className="min-w-0 self-start rounded-2xl border border-line bg-panel p-4">
