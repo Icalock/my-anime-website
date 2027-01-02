@@ -631,6 +631,7 @@ function WazaPlayer({
   const [playbackRate, setPlaybackRate] = useState(1)
   const [showHud, setShowHud] = useState(true)
   const [resumeToast, setResumeToast] = useState('')
+  const [isFullscreen, setIsFullscreen] = useState(false)
 
   const containerRef = useRef<HTMLDivElement>(null)
   const video = useRef<HTMLVideoElement>(null)
@@ -653,6 +654,20 @@ function WazaPlayer({
   const current = { title: stremio.title, image: activeStremioEp?.thumbnail || stremio.image }
   const displayEpTitle = translatedEpTitle || current.title
   const count = stremio.episodes.length
+
+  useEffect(() => {
+    const onFsChange = () => {
+      const doc = document as Document & { webkitFullscreenElement?: Element }
+      const activeEl = doc.fullscreenElement ?? doc.webkitFullscreenElement
+      setIsFullscreen(activeEl === containerRef.current)
+    }
+    document.addEventListener('fullscreenchange', onFsChange)
+    document.addEventListener('webkitfullscreenchange', onFsChange)
+    return () => {
+      document.removeEventListener('fullscreenchange', onFsChange)
+      document.removeEventListener('webkitfullscreenchange', onFsChange)
+    }
+  }, [])
 
   useEffect(() => {
     activeEpBtnRef.current?.scrollIntoView({ inline: 'center', behavior: 'smooth', block: 'nearest' })
@@ -955,16 +970,6 @@ function WazaPlayer({
       webkitFullscreenElement?: Element
     }
 
-    if (el?.webkitEnterFullscreen) {
-      try {
-        if (el.webkitDisplayingFullscreen) return
-        el.webkitEnterFullscreen()
-        return
-      } catch {
-        // Fallback to standard fullscreen APIs.
-      }
-    }
-
     if (doc.fullscreenElement || doc.webkitFullscreenElement) {
       if (doc.exitFullscreen) void doc.exitFullscreen().catch(() => {})
       else if (doc.webkitExitFullscreen) void doc.webkitExitFullscreen().catch(() => {})
@@ -972,9 +977,13 @@ function WazaPlayer({
     }
 
     if (container?.requestFullscreen) {
-      void container.requestFullscreen().catch(() => {})
+      void container.requestFullscreen().catch(() => {
+        if (el?.webkitEnterFullscreen && !el.webkitDisplayingFullscreen) el.webkitEnterFullscreen()
+      })
     } else if (container?.webkitRequestFullscreen) {
       void container.webkitRequestFullscreen().catch(() => {})
+    } else if (el?.webkitEnterFullscreen && !el.webkitDisplayingFullscreen) {
+      el.webkitEnterFullscreen()
     }
     revealHud()
   }
@@ -1001,10 +1010,15 @@ function WazaPlayer({
   return <section className="mt-5 grid gap-4 min-[850px]:grid-cols-[minmax(0,2fr)_minmax(250px,1fr)]">
     <div
       ref={containerRef}
+      data-waza-player
       onMouseMove={revealHud}
-      className="min-w-0 overflow-hidden rounded-2xl border border-line bg-black"
+      className={`min-w-0 overflow-hidden bg-black fullscreen:fixed fullscreen:inset-0 fullscreen:z-50 fullscreen:h-dvh fullscreen:w-dvw fullscreen:max-w-none fullscreen:rounded-none fullscreen:border-0 ${
+        isFullscreen
+          ? 'fixed inset-0 z-50 flex h-dvh w-dvw max-w-none flex-col rounded-none border-0'
+          : 'rounded-2xl border border-line'
+      }`}
     >
-      <div className="relative isolate aspect-video overflow-hidden bg-black">
+      <div className={`relative isolate overflow-hidden bg-black ${isFullscreen ? 'min-h-0 flex-1' : 'aspect-video'}`}>
         {started && isEmbed ? (
           <iframe src={rawUrl} title={current.title} className="absolute inset-0 size-full border-0" allowFullScreen />
         ) : (
@@ -1114,7 +1128,7 @@ function WazaPlayer({
                     className="flex shrink-0 items-center gap-1 rounded bg-white/15 px-1.5 py-0.5 font-bold text-white hover:bg-accent hover:text-[#190b04] sm:px-2 sm:py-1"
                   >
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3" /></svg>
-                    <span className="hidden sm:inline">Full</span>
+                    <span className="hidden sm:inline">{isFullscreen ? 'Salir' : 'Full'}</span>
                   </button>
                 </div>
               </div>
@@ -1149,62 +1163,66 @@ function WazaPlayer({
           <a href={rawUrl} target="_blank" rel="noopener noreferrer" className="flex min-h-9 items-center gap-1.5 rounded-lg border border-line bg-canvas px-3 text-xs font-bold text-ink"><Icon name="external" size={14} />Abrir directo</a>
         </div>}
       </div>}
-      <nav className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 border-t border-line bg-panel p-3">
-        <button type="button" disabled={chapter === 0} onClick={() => move(chapter - 1)} className="flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg border border-line bg-canvas px-3 text-sm font-bold whitespace-nowrap disabled:text-muted"><Icon name="left" size={17} />Anterior</button>
-        <div className="min-w-0 text-center">
-          <p className="truncate text-sm font-bold">{displayEpTitle}</p>
-          <p className="text-xs text-muted">{episodeDisplayLabel(activeStremioEp!, chapter)} de {count}</p>
-        </div>
-        <button type="button" disabled={chapter >= count - 1} onClick={() => move(chapter + 1)} className="flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg border border-line bg-canvas px-3 text-sm font-bold whitespace-nowrap disabled:text-muted">Siguiente<Icon name="right" size={17} /></button>
-      </nav>
+      {!isFullscreen && (
+        <>
+          <nav className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 border-t border-line bg-panel p-3">
+            <button type="button" disabled={chapter === 0} onClick={() => move(chapter - 1)} className="flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg border border-line bg-canvas px-3 text-sm font-bold whitespace-nowrap disabled:text-muted"><Icon name="left" size={17} />Anterior</button>
+            <div className="min-w-0 text-center">
+              <p className="truncate text-sm font-bold">{displayEpTitle}</p>
+              <p className="text-xs text-muted">{episodeDisplayLabel(activeStremioEp!, chapter)} de {count}</p>
+            </div>
+            <button type="button" disabled={chapter >= count - 1} onClick={() => move(chapter + 1)} className="flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg border border-line bg-canvas px-3 text-sm font-bold whitespace-nowrap disabled:text-muted">Siguiente<Icon name="right" size={17} /></button>
+          </nav>
 
-      {count > 1 && (
-        <div className="border-t border-line bg-canvas/80 px-3 py-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <label htmlFor="episode-jump" className="text-xs font-extrabold tracking-wider text-muted uppercase">
-              Capítulos ({count})
-            </label>
-            <select
-              id="episode-jump"
-              value={chapter}
-              onChange={(e) => move(Number(e.target.value))}
-              className="min-h-9 max-w-full rounded-lg border border-line bg-panel px-2.5 text-xs font-bold text-ink focus:border-accent"
-            >
-              {stremio.episodes.map((ep, idx) => {
-                const epTitle = ep.title || ep.name || ''
-                return (
-                  <option key={ep.id} value={idx}>
-                    {episodeDisplayLabel(ep, idx)}{epTitle ? ` — ${epTitle}` : ''}
-                  </option>
-                )
-              })}
-            </select>
-          </div>
-          <div className="mt-2.5 flex gap-1.5 overflow-x-auto pb-1">
-            {stremio.episodes.map((ep, idx) => {
-              const active = idx === chapter
-              const epNum = ep.episode ?? ep.number ?? idx + 1
-              const prefix = ep.season && ep.season > 1 ? `T${ep.season}·` : ep.season === 0 ? 'E' : ''
-              return (
-                <button
-                  key={ep.id}
-                  ref={active ? activeEpBtnRef : undefined}
-                  type="button"
-                  onClick={() => move(idx)}
-                  aria-current={active ? 'page' : undefined}
-                  title={episodeDisplayLabel(ep, idx)}
-                  className={`min-h-9 shrink-0 rounded-lg border px-3 text-xs font-bold transition-colors ${
-                    active
-                      ? 'border-accent bg-accent text-[#190b04]'
-                      : 'border-line bg-panel text-ink hover:border-accent/70 hover:text-accent'
-                  }`}
+          {count > 1 && (
+            <div className="border-t border-line bg-canvas/80 px-3 py-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label htmlFor="episode-jump" className="text-xs font-extrabold tracking-wider text-muted uppercase">
+                  Capítulos ({count})
+                </label>
+                <select
+                  id="episode-jump"
+                  value={chapter}
+                  onChange={(e) => move(Number(e.target.value))}
+                  className="min-h-9 max-w-full rounded-lg border border-line bg-panel px-2.5 text-xs font-bold text-ink focus:border-accent"
                 >
-                  {prefix}{epNum}
-                </button>
-              )
-            })}
-          </div>
-        </div>
+                  {stremio.episodes.map((ep, idx) => {
+                    const epTitle = ep.title || ep.name || ''
+                    return (
+                      <option key={ep.id} value={idx}>
+                        {episodeDisplayLabel(ep, idx)}{epTitle ? ` — ${epTitle}` : ''}
+                      </option>
+                    )
+                  })}
+                </select>
+              </div>
+              <div className="mt-2.5 flex gap-1.5 overflow-x-auto pb-1">
+                {stremio.episodes.map((ep, idx) => {
+                  const active = idx === chapter
+                  const epNum = ep.episode ?? ep.number ?? idx + 1
+                  const prefix = ep.season && ep.season > 1 ? `T${ep.season}·` : ep.season === 0 ? 'E' : ''
+                  return (
+                    <button
+                      key={ep.id}
+                      ref={active ? activeEpBtnRef : undefined}
+                      type="button"
+                      onClick={() => move(idx)}
+                      aria-current={active ? 'page' : undefined}
+                      title={episodeDisplayLabel(ep, idx)}
+                      className={`min-h-9 shrink-0 rounded-lg border px-3 text-xs font-bold transition-colors ${
+                        active
+                          ? 'border-accent bg-accent text-[#190b04]'
+                          : 'border-line bg-panel text-ink hover:border-accent/70 hover:text-accent'
+                      }`}
+                    >
+                      {prefix}{epNum}
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+          )}
+        </>
       )}
     </div>
 
